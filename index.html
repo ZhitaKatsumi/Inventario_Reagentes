@@ -1,0 +1,1848 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inventário de Reagentes Químicos — Laboratório Agroambiental</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <!-- SheetJS (XLSX) para importação de planilhas -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slatebg: '#F8FAFC',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #F8FAFC;
+      color: #0F172A;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-mono-chem {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F1F5F9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+    .chart-container {
+      position: relative;
+      width: 100%;
+    }
+    .pill-active {
+      background-color: #0F172A;
+      color: #FFFFFF;
+      border-color: #0F172A;
+    }
+    .pill-inactive {
+      background-color: #FFFFFF;
+      color: #475569;
+      border-color: #E2E8F0;
+    }
+    .pill-inactive:hover {
+      background-color: #F1F5F9;
+      color: #0F172A;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-3 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl border border-slate-700 transition-all">
+    <span id="toastIcon" class="text-emerald-400">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+    </span>
+    <span id="toastMessage">Operação concluída.</span>
+  </div>
+
+  <!-- Top Navigation / Executive Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur-md">
+    <div class="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 py-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <!-- Brand & Title -->
+        <div class="flex items-start sm:items-center gap-3.5">
+          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-teal-600 text-white shadow-sm">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/>
+            </svg>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
+                Inventário de Reagentes Químicos — Laboratório Agroambiental
+              </h1>
+              <span id="datasetBadge" class="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 border border-indigo-200/70">
+                <span class="h-1.5 w-1.5 rounded-full bg-indigo-600"></span>
+                <span id="headerTotalBadge">0 registros</span>
+              </span>
+              <span id="sourceFileBadge" class="hidden inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200/70">
+                Planilha Salva
+              </span>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+              Painel analítico de conformidade, rastreabilidade química (CAS), validade e segurança de armazenamento
+            </p>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <!-- Upload XLSX -->
+          <label for="xlsxUpload" class="cursor-pointer inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2 text-xs sm:text-sm font-semibold text-indigo-700 shadow-xs hover:bg-indigo-100 hover:border-indigo-300 transition">
+            <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+            </svg>
+            <span>Importar Nova Planilha (.xlsx)</span>
+            <input id="xlsxUpload" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+          </label>
+
+          <!-- Clear Saved Spreadsheet Button (visible only when custom data is stored) -->
+          <button id="clearSavedDataBtn" type="button" title="Limpar planilha importada salva no navegador" class="hidden inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs sm:text-sm font-medium text-rose-700 shadow-xs hover:bg-rose-100 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+            </svg>
+            <span>Limpar Importação</span>
+          </button>
+
+          <!-- Export CSV -->
+          <button id="exportCsvBtn" type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 hover:border-slate-300 transition">
+            <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+            </svg>
+            <span>Exportar Recorte (CSV)</span>
+          </button>
+
+          <!-- Reset Filters -->
+          <button id="resetFiltersBtn" type="button" class="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-3.5 py-2 text-xs sm:text-sm font-medium text-white shadow-xs hover:bg-slate-800 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+            </svg>
+            <span>Resetar Filtros</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Empty Import Prompt Banner (shown when no spreadsheet is imported yet) -->
+    <section id="noDataBanner" class="hidden rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/50 p-8 text-center">
+      <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-100 text-indigo-600 mb-3">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+        </svg>
+      </div>
+      <h2 class="text-base font-bold text-slate-900">Nenhuma planilha importada no momento</h2>
+      <p class="text-xs sm:text-sm text-slate-600 max-w-lg mx-auto mt-1">
+        Importe sua planilha <strong>.xlsx</strong>, <strong>.xls</strong> ou <strong>.csv</strong> usando o botão acima. Os dados ficarão salvos automaticamente no navegador e serão carregados sempre que você abrir este painel.
+      </p>
+    </section>
+
+    <!-- Control Bar: Audit Date Simulator + Cross Filters -->
+    <section class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-4">
+      <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+        <!-- Audit Date Simulator -->
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="flex items-center gap-2 text-slate-800">
+            <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600 border border-amber-200/70">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+              </svg>
+            </span>
+            <div>
+              <label for="auditDateInput" class="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                Data de Referência da Auditoria
+              </label>
+              <span class="text-xs text-slate-400">Recalcula validade & janela crítica de 90 dias</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <input id="auditDateInput" type="date"
+              class="rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm font-semibold text-slate-800 font-mono-chem focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
+            <button id="btnDateHoje" type="button" title="Definir para a data atual"
+              class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition">
+              Hoje
+            </button>
+          </div>
+        </div>
+
+        <!-- Global Search -->
+        <div class="relative flex-1 max-w-xl">
+          <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+            </svg>
+          </div>
+          <input id="globalSearchInput" type="text"
+            placeholder="Buscar por reagente, nome padronizado, fórmula (ex: NaHCO3), Nº CAS, classe ou observação..."
+            class="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-9 py-2 text-sm text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition" />
+          <button id="clearSearchBtn" type="button" class="hidden absolute inset-y-0 right-0 items-center pr-3 text-slate-400 hover:text-slate-600">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick Pills Row -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <!-- Pills: Classificação Química -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-xs font-semibold text-slate-500 mr-1">Classificação:</span>
+          <button type="button" data-filter-type="Todos" class="type-pill pill-active rounded-full border px-3 py-1 text-xs font-medium transition">Todos</button>
+          <button type="button" data-filter-type="Inorgânico" class="type-pill pill-inactive rounded-full border px-3 py-1 text-xs font-medium transition">Inorgânico</button>
+          <button type="button" data-filter-type="Orgânico" class="type-pill pill-inactive rounded-full border px-3 py-1 text-xs font-medium transition">Orgânico</button>
+          <button type="button" data-filter-type="Não determinado" class="type-pill pill-inactive rounded-full border px-3 py-1 text-xs font-medium transition">Não determinado</button>
+        </div>
+
+        <!-- Pills: Situação da Validade -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-xs font-semibold text-slate-500 mr-1">Validade:</span>
+          <button type="button" data-filter-status="Todos" class="status-pill pill-active rounded-full border px-3 py-1 text-xs font-medium transition">Todas</button>
+          <button type="button" data-filter-status="Vigente" class="status-pill pill-inactive rounded-full border px-3 py-1 text-xs font-medium transition flex items-center gap-1.5">
+            <span class="h-2 w-2 rounded-full bg-emerald-500"></span>Vigente
+          </button>
+          <button type="button" data-filter-status="A Vencer (≤90d)" class="status-pill pill-inactive rounded-full border px-3 py-1 text-xs font-medium transition flex items-center gap-1.5">
+            <span class="h-2 w-2 rounded-full bg-orange-500"></span>A Vencer (≤90d)
+          </button>
+          <button type="button" data-filter-status="Vencido" class="status-pill pill-inactive rounded-full border px-3 py-1 text-xs font-medium transition flex items-center gap-1.5">
+            <span class="h-2 w-2 rounded-full bg-rose-500"></span>Vencido
+          </button>
+          <button type="button" data-filter-status="Sem Validade / Não Informada" class="status-pill pill-inactive rounded-full border px-3 py-1 text-xs font-medium transition flex items-center gap-1.5">
+            <span class="h-2 w-2 rounded-full bg-amber-500"></span>Sem Validade
+          </button>
+        </div>
+      </div>
+
+      <!-- Dropdown Selects Row -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+        <div>
+          <label for="packagingSelect" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Status da Embalagem</label>
+          <select id="packagingSelect" class="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs sm:text-sm text-slate-700 focus:border-indigo-500 focus:bg-white focus:outline-none">
+            <option value="Todos">Todos os status</option>
+            <option value="ABERTO">ABERTO</option>
+            <option value="LACRADO">LACRADO</option>
+            <option value="FECHADO">FECHADO</option>
+            <option value="Não Informado">Não Informado</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="riskSelect" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Risco / Armazenamento</label>
+          <select id="riskSelect" class="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs sm:text-sm text-slate-700 focus:border-indigo-500 focus:bg-white focus:outline-none">
+            <option value="Todos">Todos os níveis de risco</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="areaSelect" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Área Laboratorial Aplicável</label>
+          <select id="areaSelect" class="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs sm:text-sm text-slate-700 focus:border-indigo-500 focus:bg-white focus:outline-none">
+            <option value="Todos">Todas as áreas laboratoriais</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="brandSelect" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Marca Comercial</label>
+          <select id="brandSelect" class="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs sm:text-sm text-slate-700 focus:border-indigo-500 focus:bg-white focus:outline-none">
+            <option value="Todos">Todas as marcas</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Active Extra Filter Banner -->
+      <div id="activeFilterChips" class="hidden flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+        <span class="text-xs font-medium text-slate-500">Filtros de gráfico ativos:</span>
+        <div id="chipsContainer" class="flex flex-wrap gap-2"></div>
+      </div>
+    </section>
+
+    <!-- 4 Main KPI Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs hover:shadow-md transition">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total de Reagentes</p>
+            <div class="mt-2 flex items-baseline gap-2.5">
+              <span id="kpiTotalCount" class="text-3xl font-extrabold tracking-tight text-slate-900">0</span>
+              <span id="kpiTotalPct" class="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">0,0% do estoque</span>
+            </div>
+          </div>
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
+            </svg>
+          </div>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+          <span>Unidades físicas somadas:</span>
+          <span id="kpiUnitsSum" class="font-mono-chem font-semibold text-slate-700">— un.</span>
+        </div>
+      </div>
+
+      <div id="cardKpiVigente" class="cursor-pointer rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-white to-emerald-50/40 p-5 shadow-xs hover:shadow-md transition">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Vigentes (Em Conformidade)</p>
+            <div class="mt-2 flex items-baseline gap-2.5">
+              <span id="kpiValidCount" class="text-3xl font-extrabold tracking-tight text-emerald-700">0</span>
+              <span id="kpiValidPct" class="rounded-md bg-emerald-100/80 px-2 py-0.5 text-xs font-bold text-emerald-800">0,0%</span>
+            </div>
+          </div>
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+          </div>
+        </div>
+        <div class="mt-4 pt-3 border-t border-emerald-100 flex items-center justify-between text-xs text-emerald-800/80">
+          <span id="kpiValidSealed">Lacrados/Fechados: 0</span>
+          <span id="kpiExpiringSoon" class="font-semibold text-orange-600">A vencer ≤90d: 0</span>
+        </div>
+      </div>
+
+      <div id="cardKpiVencido" class="cursor-pointer rounded-2xl border border-rose-200/80 bg-gradient-to-br from-white to-rose-50/40 p-5 shadow-xs hover:shadow-md transition">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-rose-700">Alerta Crítico (Vencidos)</p>
+            <div class="mt-2 flex items-baseline gap-2.5">
+              <span id="kpiExpiredCount" class="text-3xl font-extrabold tracking-tight text-rose-700">0</span>
+              <span id="kpiExpiredPct" class="rounded-md bg-rose-100/80 px-2 py-0.5 text-xs font-bold text-rose-800">0,0%</span>
+            </div>
+          </div>
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-100 text-rose-700">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+            </svg>
+          </div>
+        </div>
+        <div class="mt-4 pt-3 border-t border-rose-100 flex items-center justify-between text-xs text-rose-800">
+          <span>Abertos & Vencidos (Prioridade):</span>
+          <span id="kpiOpenExpired" class="rounded bg-rose-600 px-1.5 py-0.5 font-mono-chem font-bold text-white">0</span>
+        </div>
+      </div>
+
+      <div id="cardKpiSemValidade" class="cursor-pointer rounded-2xl border border-amber-200/80 bg-gradient-to-br from-white to-amber-50/40 p-5 shadow-xs hover:shadow-md transition">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-amber-700">Sem Validade / Não Informada</p>
+            <div class="mt-2 flex items-baseline gap-2.5">
+              <span id="kpiNoDateCount" class="text-3xl font-extrabold tracking-tight text-amber-700">0</span>
+              <span id="kpiNoDatePct" class="rounded-md bg-amber-100/80 px-2 py-0.5 text-xs font-bold text-amber-800">0,0%</span>
+            </div>
+          </div>
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+          </div>
+        </div>
+        <div class="mt-4 pt-3 border-t border-amber-100 flex items-center justify-between text-xs text-amber-800/80">
+          <span>Requer inspeção de rótulo físico</span>
+          <span id="kpiWithObsCount" class="font-semibold text-slate-700">0 c/ obs.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Charts Grid (2x2) -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col justify-between">
+        <div class="flex items-start justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900">Composição Química vs. Validade</h2>
+            <p class="text-xs text-slate-500">Clique em uma barra para filtrar classificação e situação</p>
+          </div>
+          <span class="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600">Empilhado</span>
+        </div>
+        <div class="chart-container h-[270px]">
+          <canvas id="chartComposition"></canvas>
+        </div>
+      </div>
+
+      <div class="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col justify-between">
+        <div class="flex items-start justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900">Matriz de Risco e Armazenamento</h2>
+            <p class="text-xs text-slate-500">Clique em uma fatia ou item da legenda para filtrar por periculosidade</p>
+          </div>
+          <span class="rounded-lg bg-rose-50 text-rose-700 border border-rose-200/60 px-2 py-1 text-[11px] font-semibold">Segurança Química</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+          <div class="md:col-span-6 chart-container h-[260px]">
+            <canvas id="chartRisk"></canvas>
+          </div>
+          <div id="riskCustomLegend" class="md:col-span-6 space-y-1.5 max-h-[260px] overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col justify-between">
+        <div class="flex items-start justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900">Top 12 Áreas Laboratoriais Aplicáveis</h2>
+            <p class="text-xs text-slate-500">Clique em qualquer área para filtrar todo o painel</p>
+          </div>
+          <span class="rounded-lg bg-indigo-50 text-indigo-700 px-2 py-1 text-[11px] font-semibold">Interativo</span>
+        </div>
+        <div class="chart-container h-[340px]">
+          <canvas id="chartAreas"></canvas>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col justify-between">
+        <div class="flex items-start justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900">Linha do Tempo de Vencimentos por Ano</h2>
+            <p class="text-xs text-slate-500">Clique em um ano para inspecionar os frascos daquele período</p>
+          </div>
+          <span id="timelineCounterBadge" class="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600">Com data definida</span>
+        </div>
+        <div class="chart-container h-[340px]">
+          <canvas id="chartTimeline"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Smart Explorer Table -->
+    <section class="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 bg-slate-50/50">
+        <div>
+          <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <span>Explorador Detalhado de Reagentes</span>
+            <span id="tableResultBadge" class="rounded-full bg-slate-900 px-2.5 py-0.5 text-xs font-semibold text-white">0 itens</span>
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">Clique em qualquer linha para abrir a Ficha Técnica Química completa</p>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <label for="pageSizeSelect" class="text-xs font-medium text-slate-500">Exibir:</label>
+          <select id="pageSizeSelect" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:border-indigo-500 focus:outline-none">
+            <option value="15" selected>15 por página</option>
+            <option value="30">30 por página</option>
+            <option value="50">50 por página</option>
+            <option value="100">100 por página</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 select-none">
+              <th data-sort="id" class="sortable cursor-pointer px-4 py-3 hover:text-slate-900 transition whitespace-nowrap">
+                Linha <span class="sort-icon text-slate-400">↕</span>
+              </th>
+              <th data-sort="np" class="sortable cursor-pointer px-4 py-3 hover:text-slate-900 transition">
+                Reagente Padronizado / Original <span class="sort-icon text-slate-400">↕</span>
+              </th>
+              <th data-sort="t" class="sortable cursor-pointer px-4 py-3 hover:text-slate-900 transition whitespace-nowrap">
+                Tipo <span class="sort-icon text-slate-400">↕</span>
+              </th>
+              <th data-sort="f" class="sortable cursor-pointer px-4 py-3 hover:text-slate-900 transition whitespace-nowrap">
+                Fórmula / CAS <span class="sort-icon text-slate-400">↕</span>
+              </th>
+              <th data-sort="e" class="sortable cursor-pointer px-4 py-3 hover:text-slate-900 transition whitespace-nowrap">
+                Embalagem / Vol. <span class="sort-icon text-slate-400">↕</span>
+              </th>
+              <th data-sort="df" class="sortable cursor-pointer px-4 py-3 hover:text-slate-900 transition whitespace-nowrap">
+                Fabricação <span class="sort-icon text-slate-400">↕</span>
+              </th>
+              <th data-sort="dv" class="sortable cursor-pointer px-4 py-3 hover:text-slate-900 transition whitespace-nowrap">
+                Validade & Balanço <span class="sort-icon text-slate-400">↕</span>
+              </th>
+              <th data-sort="r" class="sortable cursor-pointer px-4 py-3 hover:text-slate-900 transition">
+                Risco / Armazenamento <span class="sort-icon text-slate-400">↕</span>
+              </th>
+              <th data-sort="computedStatus" class="sortable cursor-pointer px-4 py-3 hover:text-slate-900 transition whitespace-nowrap">
+                Situação <span class="sort-icon text-slate-400">↕</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody id="reagentsTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+        </table>
+      </div>
+
+      <div id="emptyState" class="hidden py-14 px-4 text-center">
+        <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400 mb-3">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+          </svg>
+        </div>
+        <h3 class="text-sm font-bold text-slate-800">Nenhum reagente encontrado para este filtro</h3>
+        <p class="text-xs text-slate-500 mt-1">Tente ajustar os termos de busca ou clique em "Resetar Filtros".</p>
+      </div>
+
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3.5 border-t border-slate-200 bg-slate-50/60 text-xs text-slate-600">
+        <div id="paginationInfo">Mostrando 0 de 0 registros</div>
+        <div class="flex items-center gap-1.5" id="paginationControls"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Ficha Técnica Química Completa -->
+  <div id="detailModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
+    <div class="relative w-full max-w-3xl rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden animate-fade-in my-8">
+      <div class="flex items-start justify-between gap-4 border-b border-slate-200 bg-slate-50/80 px-6 py-4">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="modalRowId" class="rounded-md bg-slate-900 px-2 py-0.5 font-mono-chem text-xs font-bold text-white">Linha #000</span>
+            <span id="modalStatusBadge"></span>
+            <span id="modalTypeBadge"></span>
+          </div>
+          <h3 id="modalTitle" class="mt-2 text-lg sm:text-xl font-bold text-slate-900">Nome Padronizado</h3>
+          <p id="modalOriginalName" class="text-xs text-slate-500 mt-0.5 font-mono-chem">Rótulo original: —</p>
+        </div>
+        <button id="closeModalBtn" type="button" class="rounded-xl p-2 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-4">
+          <div>
+            <span class="block text-[11px] font-bold uppercase tracking-wider text-indigo-700/80">Fórmula Química</span>
+            <span id="modalFormula" class="mt-1 block font-mono-chem text-base font-bold text-slate-900">—</span>
+          </div>
+          <div>
+            <span class="block text-[11px] font-bold uppercase tracking-wider text-indigo-700/80">Número CAS</span>
+            <div class="mt-1 flex items-center gap-2">
+              <span id="modalCas" class="font-mono-chem text-base font-bold text-slate-900">—</span>
+              <button id="copyCasBtn" type="button" title="Copiar Nº CAS" class="rounded-md border border-indigo-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 transition">
+                Copiar
+              </button>
+            </div>
+          </div>
+          <div>
+            <span class="block text-[11px] font-bold uppercase tracking-wider text-indigo-700/80">Classe / Função Química</span>
+            <span id="modalClass" class="mt-1 block text-sm font-semibold text-slate-800">—</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+          <div class="rounded-xl border border-slate-200 p-3.5">
+            <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">Área Laboratorial Aplicável</span>
+            <p id="modalArea" class="mt-1 font-semibold text-slate-800">—</p>
+          </div>
+          <div class="rounded-xl border border-slate-200 p-3.5">
+            <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">Risco / Armazenamento</span>
+            <p id="modalRisk" class="mt-1 font-semibold text-slate-800">—</p>
+          </div>
+          <div class="rounded-xl border border-slate-200 p-3.5">
+            <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">Marca Comercial</span>
+            <p id="modalBrand" class="mt-1 font-semibold text-slate-800">—</p>
+          </div>
+          <div class="rounded-xl border border-slate-200 p-3.5">
+            <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">Embalagem, Quantidade & Volume</span>
+            <p id="modalPackVol" class="mt-1 font-semibold text-slate-800">—</p>
+          </div>
+          <div class="rounded-xl border border-slate-200 p-3.5">
+            <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">Data de Fabricação</span>
+            <p id="modalMfgDate" class="mt-1 font-mono-chem font-semibold text-slate-800">—</p>
+          </div>
+          <div class="rounded-xl border border-slate-200 p-3.5">
+            <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">Data de Validade & Balanço de Dias</span>
+            <p id="modalExpDate" class="mt-1 font-mono-chem font-semibold text-slate-800">—</p>
+          </div>
+        </div>
+
+        <div id="modalObsBox" class="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+          <div class="flex items-center gap-2 text-amber-800 font-bold text-xs uppercase tracking-wider">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            <span>Observações de Auditoria / Planilha</span>
+          </div>
+          <p id="modalObsText" class="mt-1.5 text-sm text-amber-950">—</p>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-6 py-3.5">
+        <button id="closeModalFooterBtn" type="button" class="rounded-xl bg-slate-900 px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-slate-800 transition">
+          Fechar Ficha
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. PERSISTÊNCIA DA ÚLTIMA PLANILHA IMPORTADA (SEM DADOS FIXOS ANTIGOS)
+    // =========================================================================
+    const STORAGE_KEY_DATA = 'inventario_reagentes_ultima_planilha_v1';
+    const STORAGE_KEY_META = 'inventario_reagentes_ultima_planilha_meta_v1';
+
+    // Os dados embutidos agora refletem sempre a última planilha importada salva
+    let EMBEDDED_DATA = [];
+    let EMBEDDED_META = null;
+
+    try {
+      const savedJson = localStorage.getItem(STORAGE_KEY_DATA);
+      const savedMeta = localStorage.getItem(STORAGE_KEY_META);
+      if (savedJson) {
+        const parsed = JSON.parse(savedJson);
+        if (Array.isArray(parsed)) {
+          EMBEDDED_DATA = parsed;
+        }
+      }
+      if (savedMeta) {
+        EMBEDDED_META = JSON.parse(savedMeta);
+      }
+    } catch (err) {
+      console.warn('Não foi possível ler os dados salvos no navegador:', err);
+    }
+
+    function saveImportedDataset(records, fileName) {
+      EMBEDDED_DATA = records;
+      EMBEDDED_META = {
+        fileName: fileName || 'Planilha Importada',
+        importedAt: new Date().toISOString(),
+        count: records.length
+      };
+      try {
+        localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(records));
+        localStorage.setItem(STORAGE_KEY_META, JSON.stringify(EMBEDDED_META));
+      } catch (err) {
+        console.warn('Aviso: limite de armazenamento local excedido ou indisponível.', err);
+      }
+      updateSourceBadgeUI();
+    }
+
+    function clearSavedDataset() {
+      EMBEDDED_DATA = [];
+      EMBEDDED_META = null;
+      localStorage.removeItem(STORAGE_KEY_DATA);
+      localStorage.removeItem(STORAGE_KEY_META);
+      state.rawData = [];
+      state.page = 1;
+      updateSourceBadgeUI();
+      populateFilterSelects();
+      updateDashboard();
+      showToast('Dados da planilha removidos. Importe uma nova planilha quando desejar.');
+    }
+
+    function updateSourceBadgeUI() {
+      const badge = document.getElementById('sourceFileBadge');
+      const clearBtn = document.getElementById('clearSavedDataBtn');
+      const noDataBanner = document.getElementById('noDataBanner');
+
+      if (EMBEDDED_DATA.length > 0) {
+        const label = EMBEDDED_META && EMBEDDED_META.fileName
+          ? `Base: ${EMBEDDED_META.fileName}`
+          : 'Planilha Salva';
+        badge.textContent = label;
+        badge.classList.remove('hidden');
+        clearBtn.classList.remove('hidden');
+        noDataBanner.classList.add('hidden');
+      } else {
+        badge.classList.add('hidden');
+        clearBtn.classList.add('hidden');
+        noDataBanner.classList.remove('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 2. CONVERSÃO ROBUSTA DE DATAS (INCLUINDO SERIAIS EXCEL COMO 45255 E 45986)
+    // =========================================================================
+    function excelSerialToIso(serial) {
+      const num = Number(serial);
+      if (!Number.isFinite(num) || num <= 0) return '';
+      // Base do calendário serial do Excel: 1899-12-30 (compensa bug do ano bissexto 1900)
+      const utcDays = Math.floor(num - 25569);
+      const utcMs = utcDays * 86400 * 1000;
+      const d = new Date(utcMs);
+      if (isNaN(d.getTime())) return '';
+      const y = d.getUTCFullYear();
+      const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+      const day = String(d.getUTCDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function normalizeDateValue(raw) {
+      if (raw === null || raw === undefined) return '';
+
+      // Se vier como objeto Date nativo do SheetJS
+      if (raw instanceof Date && !isNaN(raw.getTime())) {
+        const y = raw.getUTCFullYear();
+        const m = String(raw.getUTCMonth() + 1).padStart(2, '0');
+        const d = String(raw.getUTCDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      // Se vier como número serial do Excel (ex: 45255 -> 2023-11-25, 45986 -> 2025-11-25)
+      if (typeof raw === 'number' && raw > 1000 && raw < 2958465) {
+        return excelSerialToIso(raw);
+      }
+
+      const str = String(raw).trim();
+      if (!str || str === '-' || /^sem\s*valid/i.test(str) || /^n[ãa]o\s*inf/i.test(str)) {
+        return '';
+      }
+
+      // String puramente numérica representando serial do Excel (ex: "45255", "45986", "45255.0")
+      if (/^\d{4,6}(\.\d+)?$/.test(str)) {
+        const serialNum = parseFloat(str);
+        if (serialNum > 1000 && serialNum < 2958465) {
+          return excelSerialToIso(serialNum);
+        }
+      }
+
+      // Formato ISO YYYY-MM-DD ou YYYY/MM/DD
+      const isoMatch = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+      if (isoMatch) {
+        return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+      }
+
+      // Formato Brasileiro DD/MM/YYYY ou DD-MM-YYYY
+      const brMatch = str.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})/);
+      if (brMatch) {
+        return `${brMatch[3]}-${brMatch[2].padStart(2, '0')}-${brMatch[1].padStart(2, '0')}`;
+      }
+
+      // Formato Mês/Ano MM/YYYY
+      const monthYearMatch = str.match(/^(\d{1,2})[/\-.](\d{4})$/);
+      if (monthYearMatch) {
+        return `${monthYearMatch[2]}-${monthYearMatch[1].padStart(2, '0')}-01`;
+      }
+
+      return '';
+    }
+
+    function parseIsoDate(str) {
+      const normalized = normalizeDateValue(str);
+      if (!normalized || !/^\d{4}-\d{2}-\d{2}$/.test(normalized)) return null;
+      const [y, m, d] = normalized.split('-').map(Number);
+      return new Date(Date.UTC(y, m - 1, d));
+    }
+
+    function formatDateBR(str) {
+      const normalized = normalizeDateValue(str);
+      if (!normalized) return 'Não informada';
+      const [y, m, d] = normalized.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    function formatDaysBalance(diffDays) {
+      if (diffDays === null || diffDays === undefined || isNaN(diffDays)) {
+        return { text: 'Sem data', badgeClass: 'text-amber-600' };
+      }
+      if (diffDays < 0) {
+        const absDays = Math.abs(diffDays);
+        return {
+          text: `Vencido há ${absDays.toLocaleString('pt-BR')} dia${absDays === 1 ? '' : 's'}`,
+          badgeClass: 'text-rose-600 font-semibold'
+        };
+      }
+      if (diffDays === 0) {
+        return { text: 'Vence hoje (0 dias)', badgeClass: 'text-orange-600 font-bold' };
+      }
+      if (diffDays <= 90) {
+        return {
+          text: `Restam ${diffDays.toLocaleString('pt-BR')} dia${diffDays === 1 ? '' : 's'}`,
+          badgeClass: 'text-orange-600 font-semibold'
+        };
+      }
+      return {
+        text: `Restam ${diffDays.toLocaleString('pt-BR')} dia${diffDays === 1 ? '' : 's'}`,
+        badgeClass: 'text-emerald-600 font-semibold'
+      };
+    }
+
+    // =========================================================================
+    // 3. ESTADO GLOBAL DA APLICAÇÃO
+    // =========================================================================
+    function getTodayIso() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    const state = {
+      rawData: EMBEDDED_DATA.map(item => ({
+        ...item,
+        df: normalizeDateValue(item.df),
+        dv: normalizeDateValue(item.dv)
+      })),
+      auditDate: getTodayIso(),
+      search: '',
+      typeFilter: 'Todos',
+      statusFilter: 'Todos',
+      packagingFilter: 'Todos',
+      riskFilter: 'Todos',
+      areaFilter: 'Todos',
+      brandFilter: 'Todos',
+      yearFilter: 'Todos',
+      sortField: 'id',
+      sortDir: 'asc',
+      page: 1,
+      pageSize: 15
+    };
+
+    let charts = {
+      composition: null,
+      areas: null,
+      risk: null,
+      timeline: null
+    };
+
+    // =========================================================================
+    // 4. FUNÇÕES UTILITÁRIAS E CÁLCULO DE SITUAÇÃO
+    // =========================================================================
+    function showToast(msg, isError = false) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toastMessage');
+      const toastIcon = document.getElementById('toastIcon');
+      toastMsg.textContent = msg;
+      toastIcon.className = isError ? 'text-rose-400' : 'text-emerald-400';
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 3600);
+    }
+
+    function formatFormulaHTML(formula) {
+      if (!formula || formula === '-' || formula === 'Mistura') return formula || '—';
+      return formula.replace(/([A-Za-z\)\]])(\d+)/g, '$1<sub>$2</sub>');
+    }
+
+    function computeValidityStatus(item, auditDateStr) {
+      const refDate = parseIsoDate(auditDateStr);
+      const expDate = parseIsoDate(item.dv);
+      if (!expDate || !refDate) {
+        return {
+          status: 'Sem Validade / Não Informada',
+          diffDays: null,
+          year: null
+        };
+      }
+      const msPerDay = 1000 * 60 * 60 * 24;
+      const diffDays = Math.round((expDate.getTime() - refDate.getTime()) / msPerDay);
+      const year = expDate.getUTCFullYear().toString();
+
+      if (diffDays < 0) {
+        return { status: 'Vencido', diffDays, year };
+      } else if (diffDays <= 90) {
+        return { status: 'A Vencer (≤90d)', diffDays, year };
+      } else {
+        return { status: 'Vigente', diffDays, year };
+      }
+    }
+
+    function getEnrichedData() {
+      return state.rawData.map(item => {
+        const calc = computeValidityStatus(item, state.auditDate);
+        return {
+          ...item,
+          dfFormatted: formatDateBR(item.df),
+          dvFormatted: formatDateBR(item.dv),
+          computedStatus: calc.status,
+          diffDays: calc.diffDays,
+          expYear: calc.year
+        };
+      });
+    }
+
+    function getFilteredData(enriched) {
+      const q = state.search.trim().toLowerCase();
+      return enriched.filter(item => {
+        if (state.typeFilter !== 'Todos' && item.t !== state.typeFilter) return false;
+        if (state.statusFilter !== 'Todos' && item.computedStatus !== state.statusFilter) return false;
+        if (state.packagingFilter !== 'Todos' && item.e !== state.packagingFilter) return false;
+        if (state.riskFilter !== 'Todos' && item.r !== state.riskFilter) return false;
+        if (state.areaFilter !== 'Todos' && item.a !== state.areaFilter) return false;
+        if (state.brandFilter !== 'Todos' && item.m !== state.brandFilter) return false;
+        if (state.yearFilter !== 'Todos' && item.expYear !== state.yearFilter) return false;
+
+        if (q) {
+          const haystack = [
+            item.n, item.np, item.f, item.cas, item.c, item.a, item.m, item.r, item.o, String(item.id)
+          ].join(' ').toLowerCase();
+          if (!haystack.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    // =========================================================================
+    // 5. POPULAÇÃO DE SELECTS E CHIPS
+    // =========================================================================
+    function populateFilterSelects() {
+      const risks = new Map();
+      const areas = new Map();
+      const brands = new Map();
+
+      state.rawData.forEach(item => {
+        if (item.r) risks.set(item.r, (risks.get(item.r) || 0) + 1);
+        if (item.a) areas.set(item.a, (areas.get(item.a) || 0) + 1);
+        if (item.m) brands.set(item.m, (brands.get(item.m) || 0) + 1);
+      });
+
+      const fillSelect = (id, defaultLabel, mapEntries, currentVal) => {
+        const sel = document.getElementById(id);
+        sel.innerHTML = `<option value="Todos">${defaultLabel}</option>`;
+        [...mapEntries.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .forEach(([label, count]) => {
+            const opt = document.createElement('option');
+            opt.value = label;
+            opt.textContent = `${label} (${count})`;
+            if (label === currentVal) opt.selected = true;
+            sel.appendChild(opt);
+          });
+      };
+
+      fillSelect('riskSelect', 'Todos os níveis de risco', risks, state.riskFilter);
+      fillSelect('areaSelect', 'Todas as áreas laboratoriais', areas, state.areaFilter);
+      fillSelect('brandSelect', 'Todas as marcas', brands, state.brandFilter);
+    }
+
+    function renderActiveChips() {
+      const wrapper = document.getElementById('activeFilterChips');
+      const container = document.getElementById('chipsContainer');
+      container.innerHTML = '';
+
+      const chips = [];
+      if (state.yearFilter !== 'Todos') chips.push({ label: `Ano de Validade: ${state.yearFilter}`, key: 'yearFilter' });
+      if (state.areaFilter !== 'Todos') chips.push({ label: `Área: ${state.areaFilter}`, key: 'areaFilter' });
+      if (state.riskFilter !== 'Todos') chips.push({ label: `Risco: ${state.riskFilter}`, key: 'riskFilter' });
+      if (state.brandFilter !== 'Todos') chips.push({ label: `Marca: ${state.brandFilter}`, key: 'brandFilter' });
+      if (state.packagingFilter !== 'Todos') chips.push({ label: `Embalagem: ${state.packagingFilter}`, key: 'packagingFilter' });
+
+      if (chips.length === 0) {
+        wrapper.classList.add('hidden');
+        wrapper.classList.remove('flex');
+        return;
+      }
+
+      wrapper.classList.remove('hidden');
+      wrapper.classList.add('flex');
+
+      chips.forEach(ch => {
+        const badge = document.createElement('button');
+        badge.type = 'button';
+        badge.className = 'inline-flex items-center gap-1.5 rounded-full bg-indigo-50 border border-indigo-200 px-3 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 transition';
+        badge.innerHTML = `<span>${ch.label}</span><span class="text-indigo-500 font-bold">×</span>`;
+        badge.addEventListener('click', () => {
+          state[ch.key] = 'Todos';
+          if (ch.key === 'areaFilter') document.getElementById('areaSelect').value = 'Todos';
+          if (ch.key === 'riskFilter') document.getElementById('riskSelect').value = 'Todos';
+          if (ch.key === 'brandFilter') document.getElementById('brandSelect').value = 'Todos';
+          if (ch.key === 'packagingFilter') document.getElementById('packagingSelect').value = 'Todos';
+          state.page = 1;
+          updateDashboard();
+        });
+        container.appendChild(badge);
+      });
+    }
+
+    // =========================================================================
+    // 6. ATUALIZAÇÃO DE KPIS
+    // =========================================================================
+    function updateKPIs(filtered, totalAll) {
+      const total = filtered.length;
+      const pctOfAll = totalAll > 0 ? ((total / totalAll) * 100).toFixed(1).replace('.', ',') : '0,0';
+
+      let validCount = 0;
+      let expiringSoonCount = 0;
+      let validSealedCount = 0;
+      let expiredCount = 0;
+      let openExpiredCount = 0;
+      let noDateCount = 0;
+      let withObsCount = 0;
+      let unitsSum = 0;
+
+      filtered.forEach(item => {
+        if (typeof item.q === 'number' && !isNaN(item.q)) unitsSum += item.q;
+        if (item.o && item.o.trim() !== '') withObsCount++;
+
+        if (item.computedStatus === 'Vigente') {
+          validCount++;
+          if (item.e === 'LACRADO' || item.e === 'FECHADO') validSealedCount++;
+        } else if (item.computedStatus === 'A Vencer (≤90d)') {
+          expiringSoonCount++;
+          if (item.e === 'LACRADO' || item.e === 'FECHADO') validSealedCount++;
+        } else if (item.computedStatus === 'Vencido') {
+          expiredCount++;
+          if (item.e === 'ABERTO') openExpiredCount++;
+        } else {
+          noDateCount++;
+        }
+      });
+
+      const pct = (val) => total > 0 ? ((val / total) * 100).toFixed(1).replace('.', ',') + '%' : '0,0%';
+
+      document.getElementById('headerTotalBadge').textContent = `${totalAll} registros`;
+      document.getElementById('kpiTotalCount').textContent = total.toLocaleString('pt-BR');
+      document.getElementById('kpiTotalPct').textContent = `${pctOfAll}% do estoque`;
+      document.getElementById('kpiUnitsSum').textContent = `${unitsSum.toLocaleString('pt-BR')} un. informadas`;
+
+      document.getElementById('kpiValidCount').textContent = (validCount + expiringSoonCount).toLocaleString('pt-BR');
+      document.getElementById('kpiValidPct').textContent = pct(validCount + expiringSoonCount);
+      document.getElementById('kpiValidSealed').textContent = `Lacrados/Fechados: ${validSealedCount}`;
+      document.getElementById('kpiExpiringSoon').textContent = `A vencer ≤90d: ${expiringSoonCount}`;
+
+      document.getElementById('kpiExpiredCount').textContent = expiredCount.toLocaleString('pt-BR');
+      document.getElementById('kpiExpiredPct').textContent = pct(expiredCount);
+      document.getElementById('kpiOpenExpired').textContent = `${openExpiredCount} frascos`;
+
+      document.getElementById('kpiNoDateCount').textContent = noDateCount.toLocaleString('pt-BR');
+      document.getElementById('kpiNoDatePct').textContent = pct(noDateCount);
+      document.getElementById('kpiWithObsCount').textContent = `${withObsCount} c/ observação`;
+    }
+
+    // =========================================================================
+    // 7. GRÁFICOS INTERATIVOS (CHART.JS)
+    // =========================================================================
+    function updateCharts(filtered) {
+      Chart.defaults.font.family = "'Inter', sans-serif";
+      Chart.defaults.color = '#475569';
+
+      // Gráfico 1: Composição Química vs. Validade
+      const types = ['Inorgânico', 'Orgânico', 'Não determinado'];
+      const presentTypes = types.filter(t => filtered.some(x => x.t === t));
+      const labelsG1 = presentTypes.length > 0 ? presentTypes : ['Inorgânico', 'Orgânico'];
+
+      const countByTypeStatus = (st) => labelsG1.map(tp => filtered.filter(x => x.t === tp && x.computedStatus === st).length);
+
+      if (charts.composition) charts.composition.destroy();
+      charts.composition = new Chart(document.getElementById('chartComposition'), {
+        type: 'bar',
+        data: {
+          labels: labelsG1,
+          datasets: [
+            { label: 'Vigente', data: countByTypeStatus('Vigente'), backgroundColor: '#10B981', borderRadius: 4 },
+            { label: 'A Vencer (≤90d)', data: countByTypeStatus('A Vencer (≤90d)'), backgroundColor: '#F97316', borderRadius: 4 },
+            { label: 'Vencido', data: countByTypeStatus('Vencido'), backgroundColor: '#F43F5E', borderRadius: 4 },
+            { label: 'Sem Validade / Não Informada', data: countByTypeStatus('Sem Validade / Não Informada'), backgroundColor: '#F59E0B', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          onClick: (_, elements) => {
+            if (!elements.length) return;
+            const clickedType = labelsG1[elements[0].index];
+            const clickedStatus = charts.composition.data.datasets[elements[0].datasetIndex].label;
+            state.typeFilter = state.typeFilter === clickedType ? 'Todos' : clickedType;
+            state.statusFilter = state.statusFilter === clickedStatus ? 'Todos' : clickedStatus;
+            syncPillsUI();
+            state.page = 1;
+            updateDashboard();
+          },
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 11, usePointStyle: true, pointStyle: 'circle', font: { size: 11 } } },
+            tooltip: { mode: 'index', intersect: false }
+          },
+          scales: {
+            x: { stacked: true, grid: { display: false } },
+            y: { stacked: true, beginAtZero: true, grid: { color: '#F1F5F9' } }
+          }
+        }
+      });
+
+      // Gráfico 2: Top 12 Áreas Laboratoriais
+      const areaMap = new Map();
+      filtered.forEach(item => {
+        const area = item.a || 'Não especificada';
+        if (!areaMap.has(area)) areaMap.set(area, { valid: 0, expired: 0, noDate: 0, total: 0 });
+        const entry = areaMap.get(area);
+        entry.total++;
+        if (item.computedStatus === 'Vigente' || item.computedStatus === 'A Vencer (≤90d)') entry.valid++;
+        else if (item.computedStatus === 'Vencido') entry.expired++;
+        else entry.noDate++;
+      });
+
+      const topAreas = [...areaMap.entries()].sort((a, b) => b[1].total - a[1].total).slice(0, 12);
+      const areaLabelsFull = topAreas.map(x => x[0]);
+      const areaLabelsShort = areaLabelsFull.map(lbl => lbl.length > 36 ? lbl.slice(0, 35) + '…' : lbl);
+
+      if (charts.areas) charts.areas.destroy();
+      charts.areas = new Chart(document.getElementById('chartAreas'), {
+        type: 'bar',
+        data: {
+          labels: areaLabelsShort,
+          datasets: [
+            { label: 'Vigentes / A Vencer', data: topAreas.map(x => x[1].valid), backgroundColor: '#10B981', borderRadius: 3 },
+            { label: 'Vencidos', data: topAreas.map(x => x[1].expired), backgroundColor: '#F43F5E', borderRadius: 3 },
+            { label: 'Sem Validade', data: topAreas.map(x => x[1].noDate), backgroundColor: '#F59E0B', borderRadius: 3 }
+          ]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          onClick: (_, elements) => {
+            if (!elements.length) return;
+            const clickedArea = areaLabelsFull[elements[0].index];
+            state.areaFilter = state.areaFilter === clickedArea ? 'Todos' : clickedArea;
+            document.getElementById('areaSelect').value = state.areaFilter;
+            state.page = 1;
+            updateDashboard();
+          },
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 11, usePointStyle: true, pointStyle: 'circle', font: { size: 11 } } },
+            tooltip: { callbacks: { title: (items) => areaLabelsFull[items[0].dataIndex] } }
+          },
+          scales: {
+            x: { stacked: true, beginAtZero: true, grid: { color: '#F1F5F9' } },
+            y: { stacked: true, grid: { display: false }, ticks: { font: { size: 11 } } }
+          }
+        }
+      });
+
+      // Gráfico 3: Matriz de Risco e Armazenamento
+      const riskMap = new Map();
+      filtered.forEach(item => {
+        const r = item.r || 'Não informado';
+        riskMap.set(r, (riskMap.get(r) || 0) + 1);
+      });
+      const sortedRisks = [...riskMap.entries()].sort((a, b) => b[1] - a[1]);
+      const topRisks = sortedRisks.slice(0, 8);
+      const otherRisksCount = sortedRisks.slice(8).reduce((acc, cur) => acc + cur[1], 0);
+      if (otherRisksCount > 0) topRisks.push(['Outros riscos', otherRisksCount]);
+
+      const riskPalette = ['#3B82F6', '#F43F5E', '#F97316', '#8B5CF6', '#EAB308', '#14B8A6', '#EC4899', '#64748B', '#CBD5E1'];
+
+      if (charts.risk) charts.risk.destroy();
+      charts.risk = new Chart(document.getElementById('chartRisk'), {
+        type: 'doughnut',
+        data: {
+          labels: topRisks.map(x => x[0]),
+          datasets: [{
+            data: topRisks.map(x => x[1]),
+            backgroundColor: riskPalette.slice(0, topRisks.length),
+            borderWidth: 2,
+            borderColor: '#FFFFFF',
+            hoverOffset: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '64%',
+          onClick: (_, elements) => {
+            if (!elements.length) return;
+            const clickedRisk = topRisks[elements[0].index][0];
+            if (clickedRisk === 'Outros riscos') return;
+            state.riskFilter = state.riskFilter === clickedRisk ? 'Todos' : clickedRisk;
+            document.getElementById('riskSelect').value = state.riskFilter;
+            state.page = 1;
+            updateDashboard();
+          },
+          plugins: { legend: { display: false } }
+        }
+      });
+
+      const legendBox = document.getElementById('riskCustomLegend');
+      legendBox.innerHTML = '';
+      topRisks.forEach(([label, count], idx) => {
+        const pct = filtered.length > 0 ? ((count / filtered.length) * 100).toFixed(1) : '0.0';
+        const isSelected = state.riskFilter === label;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition border ${
+          isSelected ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50/70 hover:bg-slate-100 text-slate-700 border-transparent'
+        }`;
+        btn.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background-color:${riskPalette[idx]}"></span>
+            <span class="truncate font-medium" title="${label}">${label}</span>
+          </div>
+          <div class="shrink-0 font-mono-chem text-[11px] ${isSelected ? 'text-slate-200' : 'text-slate-500'}">
+            <strong>${count}</strong> (${pct}%)
+          </div>
+        `;
+        btn.addEventListener('click', () => {
+          if (label === 'Outros riscos') return;
+          state.riskFilter = state.riskFilter === label ? 'Todos' : label;
+          document.getElementById('riskSelect').value = state.riskFilter;
+          state.page = 1;
+          updateDashboard();
+        });
+        legendBox.appendChild(btn);
+      });
+
+      // Gráfico 4: Linha do Tempo de Vencimentos por Ano
+      const yearMap = new Map();
+      let datedTotal = 0;
+      filtered.forEach(item => {
+        if (item.expYear) {
+          datedTotal++;
+          yearMap.set(item.expYear, (yearMap.get(item.expYear) || 0) + 1);
+        }
+      });
+      document.getElementById('timelineCounterBadge').textContent = `${datedTotal} c/ data definida`;
+
+      const sortedYears = [...yearMap.keys()].sort((a, b) => Number(a) - Number(b));
+      const refYear = Number(state.auditDate.slice(0, 4));
+      const yearColors = sortedYears.map(yr => {
+        if (state.yearFilter === yr) return '#4F46E5';
+        return Number(yr) < refYear ? '#F43F5E' : (Number(yr) === refYear ? '#F97316' : '#10B981');
+      });
+
+      if (charts.timeline) charts.timeline.destroy();
+      charts.timeline = new Chart(document.getElementById('chartTimeline'), {
+        type: 'bar',
+        data: {
+          labels: sortedYears,
+          datasets: [{
+            label: 'Frascos por Ano de Validade',
+            data: sortedYears.map(yr => yearMap.get(yr)),
+            backgroundColor: yearColors,
+            borderRadius: 5
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          onClick: (_, elements) => {
+            if (!elements.length) return;
+            const clickedYear = sortedYears[elements[0].index];
+            state.yearFilter = state.yearFilter === clickedYear ? 'Todos' : clickedYear;
+            state.page = 1;
+            updateDashboard();
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: (ctx) => ` ${ctx.parsed.y} reagente(s) com vencimento em ${ctx.label}` } }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+            y: { beginAtZero: true, grid: { color: '#F1F5F9' } }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 8. TABELA EXPLORADORA PAGINADA E ORDENAÇÃO
+    // =========================================================================
+    function getStatusBadgeHTML(status) {
+      if (status === 'Vigente') {
+        return `<span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200">
+          <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>Vigente
+        </span>`;
+      }
+      if (status === 'A Vencer (≤90d)') {
+        return `<span class="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-semibold text-orange-700 border border-orange-200">
+          <span class="h-1.5 w-1.5 rounded-full bg-orange-500"></span>A Vencer (≤90d)
+        </span>`;
+      }
+      if (status === 'Vencido') {
+        return `<span class="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700 border border-rose-200">
+          <span class="h-1.5 w-1.5 rounded-full bg-rose-500"></span>Vencido
+        </span>`;
+      }
+      return `<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 border border-amber-200">
+        <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>Sem Validade
+      </span>`;
+    }
+
+    function getTypeBadgeHTML(type) {
+      if (type === 'Inorgânico') {
+        return `<span class="inline-flex items-center rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 border border-sky-200/70">Inorgânico</span>`;
+      }
+      if (type === 'Orgânico') {
+        return `<span class="inline-flex items-center rounded-md bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 border border-violet-200/70">Orgânico</span>`;
+      }
+      return `<span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">${type || 'N/D'}</span>`;
+    }
+
+    function getPackagingBadgeHTML(pack) {
+      if (pack === 'ABERTO') return `<span class="inline-flex items-center rounded bg-amber-100/80 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">ABERTO</span>`;
+      if (pack === 'LACRADO') return `<span class="inline-flex items-center rounded bg-emerald-100/80 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">LACRADO</span>`;
+      if (pack === 'FECHADO') return `<span class="inline-flex items-center rounded bg-teal-100/80 px-1.5 py-0.5 text-[10px] font-bold text-teal-800">FECHADO</span>`;
+      return `<span class="inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">Não Inf.</span>`;
+    }
+
+    function getRiskBadgeHTML(risk) {
+      const rLower = (risk || '').toLowerCase();
+      let cls = 'bg-slate-100 text-slate-700 border-slate-200';
+      if (rLower.includes('extremo') || rLower.includes('cancerígeno') || rLower.includes('explosão')) {
+        cls = 'bg-rose-100 text-rose-800 border-rose-300 font-bold';
+      } else if (rLower.includes('tóxico') || rLower.includes('corrosivo') || rLower.includes('oxidante')) {
+        cls = 'bg-orange-50 text-orange-800 border-orange-200 font-semibold';
+      } else if (rLower.includes('inflamável') || rLower.includes('irritante')) {
+        cls = 'bg-amber-50 text-amber-800 border-amber-200';
+      } else if (rLower.includes('baixo risco')) {
+        cls = 'bg-emerald-50/70 text-emerald-700 border-emerald-200/70';
+      }
+      return `<span class="inline-block rounded-md border px-2 py-0.5 text-[11px] leading-snug ${cls}">${risk || '—'}</span>`;
+    }
+
+    function sortData(data) {
+      const field = state.sortField;
+      const dir = state.sortDir === 'asc' ? 1 : -1;
+
+      return [...data].sort((a, b) => {
+        let valA = a[field];
+        let valB = b[field];
+
+        if (field === 'id') return (Number(valA) - Number(valB)) * dir;
+        if (field === 'dv' || field === 'df') {
+          const dA = parseIsoDate(valA);
+          const dB = parseIsoDate(valB);
+          if (!dA && !dB) return 0;
+          if (!dA) return 1;
+          if (!dB) return -1;
+          return (dA.getTime() - dB.getTime()) * dir;
+        }
+
+        valA = (valA || '').toString().toLowerCase();
+        valB = (valB || '').toString().toLowerCase();
+        return valA.localeCompare(valB, 'pt-BR') * dir;
+      });
+    }
+
+    function renderTable(filtered) {
+      const sorted = sortData(filtered);
+      const total = sorted.length;
+      const totalPages = Math.max(1, Math.ceil(total / state.pageSize));
+      if (state.page > totalPages) state.page = totalPages;
+
+      const startIdx = (state.page - 1) * state.pageSize;
+      const endIdx = Math.min(startIdx + state.pageSize, total);
+      const pageItems = sorted.slice(startIdx, endIdx);
+
+      document.getElementById('tableResultBadge').textContent = `${total.toLocaleString('pt-BR')} ${total === 1 ? 'item' : 'itens'}`;
+
+      const tbody = document.getElementById('reagentsTableBody');
+      const emptyState = document.getElementById('emptyState');
+      tbody.innerHTML = '';
+
+      if (total === 0) {
+        emptyState.classList.remove('hidden');
+        document.getElementById('paginationInfo').textContent = 'Mostrando 0 de 0 registros';
+        document.getElementById('paginationControls').innerHTML = '';
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+
+      pageItems.forEach(item => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-indigo-50/40 cursor-pointer transition-colors group';
+        tr.addEventListener('click', () => openDetailModal(item));
+
+        const hasObs = item.o && item.o.trim() !== '';
+        const obsIcon = hasObs
+          ? `<span title="Observação: ${item.o.replace(/"/g, '&quot;')}" class="inline-flex items-center justify-center rounded-full bg-amber-100 text-amber-700 w-5 h-5 shrink-0">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </span>`
+          : '';
+
+        const balance = formatDaysBalance(item.diffDays);
+
+        tr.innerHTML = `
+          <td class="px-4 py-3 font-mono-chem text-xs font-semibold text-slate-500 whitespace-nowrap">#${item.id}</td>
+          <td class="px-4 py-3 max-w-xs">
+            <div class="flex items-start gap-2">
+              <div class="min-w-0">
+                <p class="font-semibold text-slate-900 group-hover:text-indigo-700 transition truncate" title="${item.np}">${item.np}</p>
+                <p class="text-[11px] text-slate-400 truncate" title="${item.n}">${item.n}</p>
+              </div>
+              ${obsIcon}
+            </div>
+          </td>
+          <td class="px-4 py-3 whitespace-nowrap">${getTypeBadgeHTML(item.t)}</td>
+          <td class="px-4 py-3 whitespace-nowrap">
+            <div class="font-mono-chem text-xs font-semibold text-slate-800">${formatFormulaHTML(item.f)}</div>
+            <div class="font-mono-chem text-[11px] text-slate-400">CAS: ${item.cas || '—'}</div>
+          </td>
+          <td class="px-4 py-3 whitespace-nowrap">
+            <div class="flex items-center gap-1.5">
+              ${getPackagingBadgeHTML(item.e)}
+              <span class="font-mono-chem text-xs text-slate-700">${item.v || '—'}</span>
+            </div>
+            <div class="text-[11px] text-slate-400 mt-0.5">${item.m && item.m !== 'Não Informada' ? item.m : ''}</div>
+          </td>
+          <td class="px-4 py-3 whitespace-nowrap font-mono-chem text-xs text-slate-700">
+            ${item.dfFormatted}
+          </td>
+          <td class="px-4 py-3 whitespace-nowrap">
+            <div class="font-mono-chem text-xs font-semibold text-slate-800">${item.dvFormatted}</div>
+            <div class="text-[11px] ${balance.badgeClass}">${balance.text}</div>
+          </td>
+          <td class="px-4 py-3 max-w-[200px]">${getRiskBadgeHTML(item.r)}</td>
+          <td class="px-4 py-3 whitespace-nowrap">${getStatusBadgeHTML(item.computedStatus)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      document.getElementById('paginationInfo').textContent =
+        `Mostrando ${(startIdx + 1).toLocaleString('pt-BR')} a ${endIdx.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} registros`;
+
+      renderPaginationControls(totalPages);
+    }
+
+    function renderPaginationControls(totalPages) {
+      const container = document.getElementById('paginationControls');
+      container.innerHTML = '';
+
+      const makeBtn = (label, targetPage, disabled = false, active = false) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.disabled = disabled;
+        btn.textContent = label;
+        btn.className = `rounded-lg px-2.5 py-1.5 text-xs font-semibold transition border ${
+          active
+            ? 'bg-slate-900 text-white border-slate-900'
+            : disabled
+              ? 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed'
+              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+        }`;
+        if (!disabled) {
+          btn.addEventListener('click', () => {
+            state.page = targetPage;
+            updateDashboard(false);
+          });
+        }
+        return btn;
+      };
+
+      container.appendChild(makeBtn('«', 1, state.page === 1));
+      container.appendChild(makeBtn('Anterior', state.page - 1, state.page === 1));
+
+      const windowSize = 5;
+      let startPage = Math.max(1, state.page - Math.floor(windowSize / 2));
+      let endPage = Math.min(totalPages, startPage + windowSize - 1);
+      if (endPage - startPage + 1 < windowSize) {
+        startPage = Math.max(1, endPage - windowSize + 1);
+      }
+
+      for (let p = startPage; p <= endPage; p++) {
+        container.appendChild(makeBtn(String(p), p, false, p === state.page));
+      }
+
+      container.appendChild(makeBtn('Próxima', state.page + 1, state.page === totalPages));
+      container.appendChild(makeBtn('»', totalPages, state.page === totalPages));
+    }
+
+    // =========================================================================
+    // 9. MODAL DE FICHA TÉCNICA QUÍMICA COMPLETA
+    // =========================================================================
+    function openDetailModal(item) {
+      document.getElementById('modalRowId').textContent = `Linha #${item.id}`;
+      document.getElementById('modalStatusBadge').innerHTML = getStatusBadgeHTML(item.computedStatus);
+      document.getElementById('modalTypeBadge').innerHTML = getTypeBadgeHTML(item.t);
+      document.getElementById('modalTitle').textContent = item.np || '—';
+      document.getElementById('modalOriginalName').textContent = `Rótulo original: ${item.n || '—'}`;
+
+      document.getElementById('modalFormula').innerHTML = formatFormulaHTML(item.f);
+      document.getElementById('modalCas').textContent = item.cas || 'Não informado';
+      document.getElementById('modalClass').textContent = item.c || 'Não classificado';
+
+      document.getElementById('modalArea').textContent = item.a || 'Não especificada';
+      document.getElementById('modalRisk').textContent = item.r || 'Não informado';
+      document.getElementById('modalBrand').textContent = item.m || 'Não informada';
+
+      const qtdStr = item.q ? `${item.q} un.` : 'Qtd. não informada';
+      document.getElementById('modalPackVol').textContent = `${item.e || 'Não Informado'} • ${qtdStr} • ${item.v || '—'}`;
+
+      // Data de Fabricação formatada corretamente
+      document.getElementById('modalMfgDate').textContent = formatDateBR(item.df);
+
+      // Data de Validade & Balanço de Dias formatados corretamente
+      const validadeStr = formatDateBR(item.dv);
+      if (item.diffDays !== null && item.diffDays !== undefined && !isNaN(item.diffDays)) {
+        const balance = formatDaysBalance(item.diffDays);
+        document.getElementById('modalExpDate').innerHTML = `
+          <span>${validadeStr}</span>
+          <span class="ml-2 inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-xs ${balance.badgeClass}">
+            ${balance.text}
+          </span>
+        `;
+      } else {
+        document.getElementById('modalExpDate').textContent = validadeStr;
+      }
+
+      const obsBox = document.getElementById('modalObsBox');
+      const obsText = document.getElementById('modalObsText');
+      if (item.o && item.o.trim() !== '') {
+        obsBox.classList.remove('hidden');
+        obsText.textContent = item.o;
+      } else {
+        obsBox.classList.add('hidden');
+      }
+
+      const modal = document.getElementById('detailModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeDetailModal() {
+      const modal = document.getElementById('detailModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // =========================================================================
+    // 10. EXPORTAÇÃO CSV E IMPORTAÇÃO DE PLANILHA (.XLSX / .CSV)
+    // =========================================================================
+    function exportFilteredToCSV() {
+      const enriched = getEnrichedData();
+      const filtered = sortData(getFilteredData(enriched));
+      if (!filtered.length) {
+        showToast('Não há registros no filtro atual para exportar.', true);
+        return;
+      }
+
+      const headers = [
+        'Linha', 'Nome_Original', 'Nome_Padronizado', 'Tipo_Composto', 'Formula_Quimica',
+        'Numero_CAS', 'Classe_Quimica', 'Area_Laboratorial', 'Risco_Armazenamento',
+        'Marca', 'Status_Embalagem', 'Quantidade', 'Volume_Peso', 'Data_Fabricacao',
+        'Data_Validade', 'Balanco_Dias', 'Situacao_Auditada', 'Observacoes'
+      ];
+
+      const escapeCsv = (val) => {
+        const s = (val === null || val === undefined) ? '' : String(val);
+        return `"${s.replace(/"/g, '""')}"`;
+      };
+
+      const rows = filtered.map(r => [
+        r.id, r.n, r.np, r.t, r.f, r.cas, r.c, r.a, r.r,
+        r.m, r.e, r.q ?? '', r.v, r.dfFormatted, r.dvFormatted,
+        r.diffDays !== null ? r.diffDays : '', r.computedStatus, r.o
+      ].map(escapeCsv).join(';'));
+
+      const csvContent = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `inventario_reagentes_filtrado_${state.auditDate}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Exportados ${filtered.length} registros para CSV.`);
+    }
+
+    function handleSpreadsheetUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array', cellDates: false });
+          const sheetName = workbook.SheetNames.find(s => /inventario|reagente|dados/i.test(s)) || workbook.SheetNames[0];
+          const sheet = workbook.Sheets[sheetName];
+          const jsonRows = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: true });
+
+          if (!jsonRows.length) {
+            showToast('A planilha selecionada está vazia.', true);
+            return;
+          }
+
+          const normalizeKey = (obj, candidates) => {
+            const keys = Object.keys(obj);
+            for (const cand of candidates) {
+              const found = keys.find(k => k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(cand));
+              if (found !== undefined && obj[found] !== '') return obj[found];
+            }
+            return '';
+          };
+
+          const mapped = jsonRows.map((row, idx) => {
+            const rawId = normalizeKey(row, ['linha', 'id', 'item', 'codigo']);
+            const rawName = normalizeKey(row, ['nome original', 'reagente', 'produto', 'descricao', 'nome']);
+            const rawStdName = normalizeKey(row, ['padronizado', 'nome padronizado']) || rawName;
+            const rawType = normalizeKey(row, ['tipo', 'classificacao']) || 'Não determinado';
+            const rawQtd = normalizeKey(row, ['quantidade', 'qtd', 'unid']);
+            const rawBrand = normalizeKey(row, ['marca', 'fabricante']) || 'Não Informada';
+            const rawFormula = normalizeKey(row, ['formula']) || '-';
+            const rawPack = normalizeKey(row, ['embalagem', 'status embalagem', 'frasco']) || 'Não Informado';
+            const rawMfg = normalizeKey(row, ['fabricacao', 'data de fabricacao', 'data fabricacao', 'fab']);
+            const rawExp = normalizeKey(row, ['validade', 'data de validade', 'data validade', 'vencimento', 'val']);
+            const rawVol = normalizeKey(row, ['volume', 'peso', 'capacidade']) || '-';
+            const rawClass = normalizeKey(row, ['classe', 'funcao']) || 'Não classificado';
+            const rawArea = normalizeKey(row, ['area', 'aplicacao', 'laboratorio']) || 'Uso Geral';
+            const rawCas = normalizeKey(row, ['cas']) || '-';
+            const rawRisk = normalizeKey(row, ['risco', 'armazenamento', 'perigo']) || 'Não informado';
+            const rawObs = normalizeKey(row, ['observac', 'obs', 'nota']) || '';
+
+            return {
+              id: Number(rawId) || (idx + 1),
+              n: String(rawName || `Reagente #${idx + 1}`).trim(),
+              np: String(rawStdName || rawName || `Reagente #${idx + 1}`).trim(),
+              t: String(rawType).trim(),
+              q: rawQtd !== '' && !isNaN(Number(rawQtd)) ? Number(rawQtd) : null,
+              m: String(rawBrand).trim(),
+              f: String(rawFormula).trim(),
+              e: String(rawPack).trim().toUpperCase() === 'NÃO INFORMADO' ? 'Não Informado' : String(rawPack).trim(),
+              df: normalizeDateValue(rawMfg),
+              dv: normalizeDateValue(rawExp),
+              v: String(rawVol).trim(),
+              c: String(rawClass).trim(),
+              a: String(rawArea).trim(),
+              cas: String(rawCas).trim(),
+              r: String(rawRisk).trim(),
+              o: String(rawObs).trim()
+            };
+          });
+
+          // Salva como base embutida persistente da última planilha importada
+          saveImportedDataset(mapped, file.name);
+          state.rawData = mapped;
+          resetAllFilters(false);
+          populateFilterSelects();
+          updateDashboard();
+          showToast(`Planilha "${file.name}" importada e salva com ${mapped.length} registros!`);
+        } catch (err) {
+          console.error(err);
+          showToast('Erro ao processar a planilha. Verifique o formato do arquivo.', true);
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // =========================================================================
+    // 11. ORQUESTRAÇÃO E EVENT LISTENERS
+    // =========================================================================
+    function syncPillsUI() {
+      document.querySelectorAll('.type-pill').forEach(btn => {
+        const active = btn.dataset.filterType === state.typeFilter;
+        btn.className = `type-pill ${active ? 'pill-active' : 'pill-inactive'} rounded-full border px-3 py-1 text-xs font-medium transition`;
+      });
+
+      document.querySelectorAll('.status-pill').forEach(btn => {
+        const active = btn.dataset.filterStatus === state.statusFilter;
+        btn.classList.toggle('pill-active', active);
+        btn.classList.toggle('pill-inactive', !active);
+      });
+    }
+
+    function resetAllFilters(triggerUpdate = true) {
+      state.search = '';
+      state.typeFilter = 'Todos';
+      state.statusFilter = 'Todos';
+      state.packagingFilter = 'Todos';
+      state.riskFilter = 'Todos';
+      state.areaFilter = 'Todos';
+      state.brandFilter = 'Todos';
+      state.yearFilter = 'Todos';
+      state.page = 1;
+
+      document.getElementById('globalSearchInput').value = '';
+      document.getElementById('clearSearchBtn').classList.add('hidden');
+      document.getElementById('packagingSelect').value = 'Todos';
+      document.getElementById('riskSelect').value = 'Todos';
+      document.getElementById('areaSelect').value = 'Todos';
+      document.getElementById('brandSelect').value = 'Todos';
+      syncPillsUI();
+
+      if (triggerUpdate) updateDashboard();
+    }
+
+    function updateDashboard(recomputeCharts = true) {
+      const enriched = getEnrichedData();
+      const filtered = getFilteredData(enriched);
+
+      renderActiveChips();
+      updateKPIs(filtered, enriched.length);
+      if (recomputeCharts) updateCharts(filtered);
+      renderTable(filtered);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('auditDateInput').value = state.auditDate;
+      updateSourceBadgeUI();
+      populateFilterSelects();
+      updateDashboard();
+
+      // Data de auditoria
+      document.getElementById('auditDateInput').addEventListener('change', (e) => {
+        if (e.target.value) {
+          state.auditDate = e.target.value;
+          state.page = 1;
+          updateDashboard();
+        }
+      });
+
+      document.getElementById('btnDateHoje').addEventListener('click', () => {
+        const today = getTodayIso();
+        state.auditDate = today;
+        document.getElementById('auditDateInput').value = today;
+        state.page = 1;
+        updateDashboard();
+        showToast(`Data de auditoria definida para hoje (${formatDateBR(today)}).`);
+      });
+
+      // Busca global
+      const searchInput = document.getElementById('globalSearchInput');
+      const clearSearchBtn = document.getElementById('clearSearchBtn');
+      searchInput.addEventListener('input', (e) => {
+        state.search = e.target.value;
+        state.page = 1;
+        clearSearchBtn.classList.toggle('hidden', state.search.length === 0);
+        clearSearchBtn.classList.toggle('flex', state.search.length > 0);
+        updateDashboard();
+      });
+
+      clearSearchBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        state.search = '';
+        state.page = 1;
+        clearSearchBtn.classList.add('hidden');
+        updateDashboard();
+      });
+
+      // Pills de Tipo
+      document.querySelectorAll('.type-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.typeFilter = btn.dataset.filterType;
+          state.page = 1;
+          syncPillsUI();
+          updateDashboard();
+        });
+      });
+
+      // Pills de Situação da Validade
+      document.querySelectorAll('.status-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.statusFilter = btn.dataset.filterStatus;
+          state.page = 1;
+          syncPillsUI();
+          updateDashboard();
+        });
+      });
+
+      // Cards KPI clicáveis
+      document.getElementById('cardKpiVigente').addEventListener('click', () => {
+        state.statusFilter = state.statusFilter === 'Vigente' ? 'Todos' : 'Vigente';
+        state.page = 1;
+        syncPillsUI();
+        updateDashboard();
+      });
+      document.getElementById('cardKpiVencido').addEventListener('click', () => {
+        state.statusFilter = state.statusFilter === 'Vencido' ? 'Todos' : 'Vencido';
+        state.page = 1;
+        syncPillsUI();
+        updateDashboard();
+      });
+      document.getElementById('cardKpiSemValidade').addEventListener('click', () => {
+        state.statusFilter = state.statusFilter === 'Sem Validade / Não Informada' ? 'Todos' : 'Sem Validade / Não Informada';
+        state.page = 1;
+        syncPillsUI();
+        updateDashboard();
+      });
+
+      // Selects
+      document.getElementById('packagingSelect').addEventListener('change', (e) => {
+        state.packagingFilter = e.target.value;
+        state.page = 1;
+        updateDashboard();
+      });
+      document.getElementById('riskSelect').addEventListener('change', (e) => {
+        state.riskFilter = e.target.value;
+        state.page = 1;
+        updateDashboard();
+      });
+      document.getElementById('areaSelect').addEventListener('change', (e) => {
+        state.areaFilter = e.target.value;
+        state.page = 1;
+        updateDashboard();
+      });
+      document.getElementById('brandSelect').addEventListener('change', (e) => {
+        state.brandFilter = e.target.value;
+        state.page = 1;
+        updateDashboard();
+      });
+
+      // Tamanho de página
+      document.getElementById('pageSizeSelect').addEventListener('change', (e) => {
+        state.pageSize = Number(e.target.value);
+        state.page = 1;
+        updateDashboard(false);
+      });
+
+      // Ordenação da tabela
+      document.querySelectorAll('th.sortable').forEach(th => {
+        th.addEventListener('click', () => {
+          const field = th.dataset.sort;
+          if (state.sortField === field) {
+            state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+          } else {
+            state.sortField = field;
+            state.sortDir = 'asc';
+          }
+          document.querySelectorAll('th.sortable .sort-icon').forEach(ic => ic.textContent = '↕');
+          th.querySelector('.sort-icon').textContent = state.sortDir === 'asc' ? '↑' : '↓';
+          updateDashboard(false);
+        });
+      });
+
+      // Botões de ação
+      document.getElementById('resetFiltersBtn').addEventListener('click', () => {
+        resetAllFilters(true);
+        showToast('Todos os filtros foram redefinidos.');
+      });
+      document.getElementById('exportCsvBtn').addEventListener('click', exportFilteredToCSV);
+      document.getElementById('xlsxUpload').addEventListener('change', handleSpreadsheetUpload);
+      document.getElementById('clearSavedDataBtn').addEventListener('click', clearSavedDataset);
+
+      // Modal
+      document.getElementById('closeModalBtn').addEventListener('click', closeDetailModal);
+      document.getElementById('closeModalFooterBtn').addEventListener('click', closeDetailModal);
+      document.getElementById('detailModal').addEventListener('click', (e) => {
+        if (e.target.id === 'detailModal') closeDetailModal();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeDetailModal();
+      });
+
+      document.getElementById('copyCasBtn').addEventListener('click', () => {
+        const cas = document.getElementById('modalCas').textContent;
+        if (cas && cas !== '-' && cas !== 'Não informado') {
+          navigator.clipboard.writeText(cas);
+          showToast(`Número CAS (${cas}) copiado!`);
+        }
+      });
+    });
+  </script>
+</body>
+</html>
